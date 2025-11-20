@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: firma-java
+  data:
+    redis:
+      host: 100.0.102.147
+      port: 6379
+      password: dgp123
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+app:
+  token: TEST_TOKEN
+  s3:
+    endpoint: http://100.0.102.147:9000
+    access-key: admintest
+    secret-key: admintest
+    bucket-name: diplomas
+    region: us-east-1
+  tokens:
+    bucket: tokens
+  jacobitus:
+    provider-path: /usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so
+    # token-directory: /home/adsib/softokens/
+    # softoken: softoken.p12
+    # softoken-object: tokens/softoken.p12
+    # alias: ""
+    timeout-ms: 60000
+    validation-enabled: true
+    default-pin: 123456
+  queue:
+    key:
+      prefix: firma-job
+    max-retries: 3
+  backend:
+    core: http://backend-core
+    api-token: TEST_TOKEN
+    timeout-ms: 30000
