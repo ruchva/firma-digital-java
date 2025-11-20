@@ -10,8 +10,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +17,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.minedu.planificacion.firma.application.dto.DiplomaLoteRequest;
 import com.minedu.planificacion.firma.application.dto.DiplomaSignedDto;
 import com.minedu.planificacion.firma.application.dto.FirmaLoteRequest;
@@ -61,7 +60,7 @@ public class FirmaServiceImpl implements FirmaService {
     public ResultadoFirmaDto firmarSync(SolicitudFirmaRequest request) {
         validateFields(request.getPdfPath(), request.getPin());
 
-        CertificadoActivo cert = softokenService.resolverCertificado(request.getUsuarioId(), request.getPin());
+        CertificadoActivo cert = softokenService.resolverCertificado(request.getUsername(), request.getPin());
         File temp = storage.download(defaultBucket, request.getPdfPath());
 
         byte[] firmado = signer.firmar(
@@ -84,7 +83,7 @@ public class FirmaServiceImpl implements FirmaService {
     @Override
     public ResultadoFirmaDto firmarDesdeUrl(SolicitudFirmaUrlRequest request) {
         validateFields(request.getUrlArchivo(), request.getPin());
-        CertificadoActivo cert = softokenService.resolverCertificado(request.getUsuarioId(), request.getPin());
+        CertificadoActivo cert = softokenService.resolverCertificado(request.getUsername(), request.getPin());
 
         byte[] pdf = descargarPdf(request.getUrlArchivo());
 
@@ -117,7 +116,7 @@ public class FirmaServiceImpl implements FirmaService {
             request.setJobId(jobId);
         }
 
-        CertificadoActivo cert = softokenService.resolverCertificado(null, request.getPin());
+        CertificadoActivo cert = softokenService.resolverCertificado(request.getUsername(), request.getPin());
 
         for (DiplomaLoteRequest item : request.getDiplomas()) {
             try {
@@ -237,6 +236,16 @@ public class FirmaServiceImpl implements FirmaService {
         }
         if (!StringUtils.hasText(pin)) {
             throw new IllegalArgumentException("El PIN es obligatorio");
+        }
+    }
+
+    public boolean downloadSoftkey(String username) {
+        try {
+            storage.download("keys", username + ".p12", new File("tokens/" + username + ".p12"));
+            return true;
+        } catch (Exception e) {
+            log.error("Error descargando softtoken para usuario {}: {}", username, e.getMessage(), e);
+            return false;
         }
     }
 }

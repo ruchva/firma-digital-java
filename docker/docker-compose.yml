@@ -1,0 +1,11 @@
+services:
+  app:
+    image: ${IMAGE_NAME}
+    container_name: ${CONTAINER_NAME}
+    restart: always
+    ports:
+      - "${HOST_PORT}:${CONTAINER_PORT}"
+    volumes:
+      - ./config:/app/config:ro 
+    environment:
+      - JAVA_TOOL_OPTIONS=-Dloader.path=/app/config

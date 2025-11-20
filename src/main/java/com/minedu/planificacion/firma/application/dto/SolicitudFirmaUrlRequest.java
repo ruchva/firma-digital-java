@@ -16,7 +16,7 @@ public class SolicitudFirmaUrlRequest {
     private String nombreArchivo;
 
     @NotNull(message = "usuarioId es obligatorio")
-    private Integer usuarioId;
+    private String username;
 
     @NotBlank(message = "pin es obligatorio")
     private String pin;

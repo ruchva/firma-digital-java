@@ -1,3 +1,6 @@
+server:
+  port: 7171
+
 spring:
   application:
     name: firma-java
@@ -35,6 +38,6 @@ app:
       prefix: firma-job
     max-retries: 3
   backend:
-    core: http://backend-core
+    core-api: http://100.0.102.147:3000/api
     api-token: TEST_TOKEN
     timeout-ms: 30000

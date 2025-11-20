@@ -1,0 +1,106 @@
+stages:
+  - build
+  - docker-build
+  - deploy
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
+  IMAGE_BASE: "registry.gitlab.com/diplomas-digitales-bachiller/firma-digital-wrapper-java"
+  IMAGE_NAME: "$IMAGE_BASE:$CI_COMMIT_REF_NAME"
+  IMAGE_TAG: "$CI_COMMIT_REF_NAME"
+  CONTAINER_NAME: "firma-digital-wrapper-java"
+  HOST_PORT: "3000"
+  CONTAINER_PORT: "5000"
+  GIT_DEPTH: "0"
+  DOCKER_TLS_CERTDIR: ""
+  SSH_IP: "$SSH_IP"
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+build:
+  stage: build
+  image: maven:3.9.10-eclipse-temurin-21
+  script:
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = "web" ]; then
+        echo "Skip manual execution"
+        exit 0
+      fi
+      echo "Compilando con Maven y Java 21"
+      mvn -v
+      mvn clean package -DskipTests
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 week
+  tags:
+    - docker
+
+docker-build:
+  stage: docker-build
+  image: docker:latest
+  dependencies:
+    - build
+  services:
+    - docker:dind
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker build -t $IMAGE_NAME .
+    - docker push $IMAGE_NAME
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_TAG == null'
+      when: on_success
+    - when: manual
+  tags:
+    - docker
+    - web
+
+deploy:
+  stage: deploy
+  image: alpine:3.18
+  dependencies:
+    - docker-build
+  before_script:
+    - apk add --no-cache openssh gettext
+    - echo "$SSH_PRIVATE_KEY" > /tmp/id_rsa
+    - chmod 600 /tmp/id_rsa
+    - ssh-keyscan -H $SSH_IP_DEVELOP >> /tmp/known_hosts
+  script:
+    - cat $ENV > application.yml
+    - envsubst < docker/deploy.sh > deploy.sh
+    - envsubst < docker/docker-compose.yml > docker-compose.yml
+    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts deploy.sh docker-compose.yml deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/
+    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts src/main/resources/model.conf deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/config/
+    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts src/main/resources/policy.csv deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/config/
+    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts application.yml deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/config/
+
+    - |
+      ssh -i /tmp/id_rsa -o UserKnownHostsFile=/tmp/known_hosts deployer@$SSH_IP_DEVELOP << 'EOF'
+       cd firma-digital-wrapper-java
+       chmod +x deploy.sh
+      ./deploy.sh
+       rm -f ./deploy.sh
+      EOF
+  after_script:
+    - rm -f /tmp/id_rsa
+  environment:
+    name: $CI_COMMIT_REF_NAME
+    url: https://$CI_COMMIT_REF_NAME.diplomas.minedu.gob.bo
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "staging"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+      when: on_success
+  tags:
+    - docker

@@ -36,11 +36,10 @@ public class AppConfig {
     @Data
     public static class JacobitusConfig {
         private String providerPath;
-        // Valores por defecto para evitar depender del application.yml
-        private String tokenDirectory = "/home/sam/Jacobitus"; // Directorio local de softokens (.p12)
-        private String softoken = "softoken.p12"; // Nombre del archivo .p12 a usar como token por defecto
-        private String softokenObject; // Ruta/clave en almacenamiento S3 del softoken
-        private String alias; // Alias opcional del certificado
+        private String tokenDirectory = "/home/sloza/Jacobitus";
+        private String softoken = "softoken.p12";
+        private String softokenObject;
+        private String alias;
         private long timeoutMs = 60000;
         private boolean validationEnabled = true;
         private String defaultPin;

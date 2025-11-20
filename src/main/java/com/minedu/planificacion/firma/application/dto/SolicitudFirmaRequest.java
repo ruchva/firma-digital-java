@@ -15,8 +15,8 @@ public class SolicitudFirmaRequest {
     @NotBlank(message = "nombreArchivo es obligatorio")
     private String nombreArchivo;
 
-    @NotNull(message = "usuarioId es obligatorio")
-    private Integer usuarioId;
+    @NotNull(message = "username es obligatorio")
+    private String username;
 
     @NotBlank(message = "pin es obligatorio")
     private String pin;

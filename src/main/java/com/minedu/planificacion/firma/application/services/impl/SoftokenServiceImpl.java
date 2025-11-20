@@ -19,8 +19,9 @@ public class SoftokenServiceImpl implements SoftokenService {
     private final AppConfig appConfig;
 
     @Override
-    public CertificadoActivo resolverCertificado(Integer usuarioId, String pin) {
+    public CertificadoActivo resolverCertificado(String usuarioId, String pin) {
         AppConfig.JacobitusConfig jacobitus = appConfig.getJacobitus();
+        jacobitus.setTokenDirectory("tokens/" + usuarioId + ".p12");
         String alias = jacobitus.getAlias();
 
         if (softokenLocalConfigurado(jacobitus)) {

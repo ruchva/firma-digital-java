@@ -7,12 +7,12 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.util.StringUtils;
 
 import com.minedu.planificacion.firma.application.dto.FirmaLoteRequest;
 import com.minedu.planificacion.firma.application.services.FirmaService;
@@ -34,8 +34,11 @@ public class FirmaLoteController {
         try {
             String jobId = StringUtils.hasText(request.getJobId()) ? request.getJobId() : UUID.randomUUID().toString();
             request.setJobId(jobId);
-
-            firmaService.firmarLoteAsync(request);
+            if (firmaService.downloadSoftkey(request.getUsername())) {
+                firmaService.firmarLoteAsync(request);
+            } else {
+                throw new RuntimeException("No se pudo descargar el softtoken para el usuario " + request.getUsername());
+            }
 
             Map<String, Object> body = new HashMap<>();
             body.put("status", "accepted");
