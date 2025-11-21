@@ -8,10 +8,14 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -34,14 +38,23 @@ import com.minedu.planificacion.firma.domain.ports.SignerPort;
 import com.minedu.planificacion.firma.domain.ports.StoragePort;
 import com.minedu.planificacion.firma.infrastructure.config.AppConfig;
 
-import lombok.RequiredArgsConstructor;
-
 @Service
-@RequiredArgsConstructor
 public class FirmaServiceImpl implements FirmaService {
 
     private static final Logger log = LoggerFactory.getLogger(FirmaServiceImpl.class);
+    public FirmaServiceImpl(StoragePort storage, SoftokenService softokenService, SignerPort signer,
+            JobQueuePort jobQueue, AppConfig appConfig, ObjectMapper objectMapper,
+            @Qualifier("firmaLoteExecutor") java.util.concurrent.Executor firmaExecutor) {
+        this.storage = storage;
+        this.softokenService = softokenService;
+        this.signer = signer;
+        this.jobQueue = jobQueue;
+        this.appConfig = appConfig;
+        this.objectMapper = objectMapper;
+        this.firmaExecutor = firmaExecutor;
+    }
 
+    private final java.util.concurrent.Executor firmaExecutor;
     private final StoragePort storage;
     private final SoftokenService softokenService;
     private final SignerPort signer;
@@ -107,52 +120,73 @@ public class FirmaServiceImpl implements FirmaService {
     @Override
     @Async
     public void firmarLoteAsync(FirmaLoteRequest request) {
-        List<DiplomaSignedDto> firmados = new ArrayList<>();
-        List<String> errores = new ArrayList<>();
+        FirmaResultDto resultado = null;
+        String jobId = StringUtils.hasText(request.getJobId()) ? request.getJobId()
+                : jobQueue.enqueue("firma-lote", request);
+        request.setJobId(jobId);
 
-        String jobId = request.getJobId();
-        if (!StringUtils.hasText(jobId)) {
-            jobId = jobQueue.enqueue("firma-lote", request);
-            request.setJobId(jobId);
-        }
+        try {
+            List<DiplomaSignedDto> firmados = Collections.synchronizedList(new ArrayList<>());
+            List<String> errores = Collections.synchronizedList(new ArrayList<>());
 
-        CertificadoActivo cert = softokenService.resolverCertificado(request.getUsername(), request.getPin());
+            CertificadoActivo cert = softokenService.resolverCertificado(request.getUsername(), request.getPin());
 
-        for (DiplomaLoteRequest item : request.getDiplomas()) {
-            try {
-                File temp = storage.download(defaultBucket, item.getDiplomaGenerado());
-                byte[] firmado = signer.firmar(
-                        new FirmaPayload(item.getDiplomaGenerado(), readBytes(temp), request.getPin()),
-                        cert);
+            List<CompletableFuture<Void>> futures = request.getDiplomas().stream()
+                    .map(item -> CompletableFuture.runAsync(() -> {
+                        try {
+                            procesarFirmaLote(item, request, cert, firmados);
+                        } catch (Exception e) {
+                            log.error("Error firmando {}: {}", item.getDiplomaGenerado(), e.getMessage(), e);
+                            errores.add(item.getDiplomaGenerado() + ": " + e.getMessage());
+                        }
+                    }, firmaExecutor))
+                    .collect(Collectors.toList());
 
-                String destino = destinoFirmado(item.getDiplomaGenerado());
-                storage.upload(defaultBucket, destino, firmado);
+            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
 
-                firmados.add(DiplomaSignedDto.builder()
-                        .diplomaGenerado(item.getDiplomaGenerado())
-                        .diplomaFirmado(destino)
-                        .idLote(item.getIdLote())
-                        .build());
-            } catch (Exception e) {
-                log.error("Error firmando {}: {}", item.getDiplomaGenerado(), e.getMessage(), e);
-                errores.add(item.getDiplomaGenerado() + ": " + e.getMessage());
+            String status = errores.isEmpty() ? "COMPLETED" : (firmados.isEmpty() ? "FAILED" : "PARTIAL");
+            resultado = construirResultado(jobId, request.getUsername(), firmados, errores, status);
+
+            log.info("Lote {} procesado status={} firmados={} errores={}", jobId, status, firmados.size(),
+                    errores.size());
+        } catch (Exception e) {
+            log.error("Error general al procesar lote {}: {}", jobId, e.getMessage(), e);
+            resultado = construirResultado(jobId, request.getUsername(), new ArrayList<>(),
+                    List.of(e.getMessage()), "FAILED");
+        } finally {
+            if (resultado != null) {
+                enviarResultadoBackend(resultado);
             }
         }
+    }
 
-        String status = errores.isEmpty() ? "COMPLETED" : (firmados.isEmpty() ? "FAILED" : "PARTIAL");
+    private void procesarFirmaLote(DiplomaLoteRequest item, FirmaLoteRequest request,
+            CertificadoActivo cert, List<DiplomaSignedDto> firmados) {
+        File temp = storage.download(defaultBucket, item.getDiplomaGenerado());
+        byte[] firmado = signer.firmar(
+                new FirmaPayload(item.getDiplomaGenerado(), readBytes(temp), request.getPin()),
+                cert);
 
-        FirmaResultDto result = FirmaResultDto.builder()
+        String destino = destinoFirmado(item.getDiplomaGenerado());
+        storage.upload(defaultBucket, destino, firmado);
+
+        firmados.add(DiplomaSignedDto.builder()
+                .diplomaGenerado(item.getDiplomaGenerado())
+                .diplomaFirmado(destino)
+                .idLote(item.getIdLote())
+                .build());
+    }
+
+    private FirmaResultDto construirResultado(String jobId, String usuario, List<DiplomaSignedDto> firmados,
+            List<String> errores, String status) {
+        return FirmaResultDto.builder()
                 .jobId(jobId)
                 .status(status)
                 .diplomas(firmados)
                 .errorMessage(errores.isEmpty() ? null : String.join("; ", errores))
-                .usuarioFirma(request.getUsername())
+                .usuarioFirma(usuario)
                 .cantidadFirmados(firmados.size())
                 .build();
-
-        enviarResultadoBackend(result);
-
-        log.info("Lote {} procesado status={} firmados={} errores={}", jobId, status, firmados.size(), errores.size());
     }
 
     private String destinoFirmado(String originalKey) {
@@ -207,8 +241,7 @@ public class FirmaServiceImpl implements FirmaService {
 
         try {
             String body = objectMapper.writeValueAsString(result);
-            String url = coreApi.endsWith("/") ? coreApi + "worker/save-signature-result"
-                    : coreApi + "/worker/save-signature-result";
+            String url = coreApi + "/worker/save-signature-result";
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
@@ -241,7 +274,7 @@ public class FirmaServiceImpl implements FirmaService {
 
     public boolean downloadSoftkey(String username) {
         try {
-            storage.download("keys", username + ".p12", new File("tokens/" + username + ".p12"));
+            storage.download("tokens", username + ".p12", new File("tokens/" + username + ".p12"));
             return true;
         } catch (Exception e) {
             log.error("Error descargando softtoken para usuario {}: {}", username, e.getMessage(), e);

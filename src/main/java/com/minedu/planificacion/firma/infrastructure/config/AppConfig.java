@@ -36,7 +36,7 @@ public class AppConfig {
     @Data
     public static class JacobitusConfig {
         private String providerPath;
-        private String tokenDirectory = "/home/sloza/Jacobitus";
+        private String tokenDirectory = "tokens";
         private String softoken = "softoken.p12";
         private String softokenObject;
         private String alias;
@@ -58,8 +58,8 @@ public class AppConfig {
 
     @Data
     public static class BackendConfig {
-        private String coreApi; // ej: http://backend-core
-        private String apiToken; // bearer token para backend-core
+        private String coreApi;
+        private String apiToken;
         private long timeoutMs = 30000;
     }
 }

@@ -3,8 +3,8 @@ package com.minedu.planificacion.firma.infrastructure.jacobitus;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
-import java.nio.file.Files;
 import java.security.KeyStore;
 
 import org.slf4j.Logger;
@@ -19,6 +19,8 @@ import com.minedu.planificacion.firma.domain.ports.StoragePort;
 
 import bo.firmadigital.jacobitus.firmador.FirmadorPdf;
 import bo.firmadigital.jacobitus.firmador.Opciones;
+import bo.firmadigital.jacobitus.token.Slot;
+import bo.firmadigital.jacobitus.token.TokenPKCS12;
 
 @Component
 public class JacobitusSignerAdapter implements SignerPort {
@@ -36,7 +38,7 @@ public class JacobitusSignerAdapter implements SignerPort {
         boolean downloaded = false;
         try {
             Opciones opciones = new Opciones();
-            //long slot = cert.getTipo() == CertificadoActivo.Tipo.PKCS11 ? cert.getSlot() : -1L;
+            // long slot = cert.getTipo() == CertificadoActivo.Tipo.PKCS11 ? cert.getSlot()
             long slot = -1L;
             String alias = cert.getAlias();
 
@@ -51,10 +53,9 @@ public class JacobitusSignerAdapter implements SignerPort {
             }
 
             try (ByteArrayInputStream in = new ByteArrayInputStream(payload.pdfBytes());
-                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
-                FirmadorPdf firmador = FirmadorPdf.getInstance(slot, alias, payload.pin(), opciones);
-                firmador.firmar(in, out);
+                firmarDocumento(cert, slot, alias, payload, opciones, pkcs12, in, out);
 
                 byte[] firmado = out.toByteArray();
                 log.info("Documento {} firmado correctamente", payload.referencia());
@@ -97,7 +98,8 @@ public class JacobitusSignerAdapter implements SignerPort {
         }
         try {
             KeyStore keyStore = KeyStore.getInstance("PKCS12");
-            try (InputStream in = Files.newInputStream(p12.toPath())) {
+
+            try (InputStream in = new FileInputStream(p12.getPath())) {
                 keyStore.load(in, pin.toCharArray());
             }
             if (keyStore.aliases().hasMoreElements()) {
@@ -111,5 +113,43 @@ public class JacobitusSignerAdapter implements SignerPort {
 
     private String aliasValido(String alias) {
         return StringUtils.hasText(alias) ? alias : "Certificado";
+    }
+
+    private void firmarDocumento(CertificadoActivo cert,
+                                 long slot,
+                                 String alias,
+                                 FirmaPayload payload,
+                                 Opciones opciones,
+                                 File pkcs12,
+                                 InputStream in,
+                                 ByteArrayOutputStream out) {
+        try {
+            if (cert.getTipo() == CertificadoActivo.Tipo.PKCS12) {
+                firmarConSoftoken(pkcs12, alias, payload.pin(), in, out);
+            } else {
+                FirmadorPdf firmador = FirmadorPdf.getInstance(slot, alias, payload.pin(), opciones);
+                firmador.firmar(in, out);
+            }
+        } catch (Exception e) {
+            log.error("Error firmando documento {}: {}", payload.referencia(), e.getMessage(), e);
+        } catch (Throwable e) {
+            log.error("Error firmando documento {}: {}", payload.referencia(), e.getMessage(), e);
+            throw new IllegalStateException("No se pudo firmar el documento", e);
+        }
+    }
+
+    private void firmarConSoftoken(File pkcs12, String alias, String pin, InputStream in, ByteArrayOutputStream out) {
+        if (pkcs12 == null) {
+            throw new IllegalStateException("Softoken PKCS12 no disponible para firmar");
+        }
+        try {
+            Slot softSlot = new Slot(pkcs12.getAbsolutePath(), null);
+            TokenPKCS12 token = new TokenPKCS12(softSlot);
+            token.iniciar(pin);
+            FirmadorPdf.firmar(in, out, false, token, aliasValido(alias));
+            token.salir();
+        } catch (Exception ex) {
+            throw new IllegalStateException("No se pudo firmar con softoken PKCS12", ex);
+        }
     }
 }

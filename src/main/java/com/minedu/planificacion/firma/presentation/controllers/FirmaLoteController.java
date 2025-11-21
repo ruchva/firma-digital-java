@@ -21,7 +21,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/api/firmas")
+@RequestMapping("/api/v1")
 @Validated
 @RequiredArgsConstructor
 public class FirmaLoteController {

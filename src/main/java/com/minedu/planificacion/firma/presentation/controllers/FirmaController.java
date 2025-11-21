@@ -1,5 +1,7 @@
 package com.minedu.planificacion.firma.presentation.controllers;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,13 +15,10 @@ import com.minedu.planificacion.firma.application.dto.SolicitudFirmaUrlRequest;
 import com.minedu.planificacion.firma.application.services.FirmaService;
 import com.minedu.planificacion.firma.domain.models.ResponseModel;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/api/firmas")
+@RequestMapping("/api/v1")
 @Validated
 @RequiredArgsConstructor
 public class FirmaController {

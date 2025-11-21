@@ -41,3 +41,7 @@ app:
     core-api: http://100.0.102.147:3000/api
     api-token: TEST_TOKEN
     timeout-ms: 30000
+  firma:
+    lote:
+      max-threads: 5
+      queue-capacity: 500

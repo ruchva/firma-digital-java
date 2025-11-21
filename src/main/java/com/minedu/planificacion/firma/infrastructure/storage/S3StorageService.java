@@ -3,6 +3,7 @@ package com.minedu.planificacion.firma.infrastructure.storage;
 import java.io.File;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 
 import org.slf4j.Logger;
@@ -12,40 +13,46 @@ import org.springframework.stereotype.Service;
 import com.minedu.planificacion.firma.domain.ports.StoragePort;
 import com.minedu.planificacion.firma.infrastructure.config.AppConfig;
 
+import jakarta.annotation.PreDestroy;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.core.sync.ResponseTransformer;
+import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+import software.amazon.awssdk.transfer.s3.S3TransferManager;
+import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest;
+import software.amazon.awssdk.transfer.s3.model.UploadRequest;
 
 @Service
 public class S3StorageService implements StoragePort {
 
     private static final Logger log = LoggerFactory.getLogger(S3StorageService.class);
     private final AppConfig appConfig;
+    private final S3AsyncClient s3AsyncClient;
+    private final S3TransferManager transferManager;
 
     public S3StorageService(AppConfig appConfig) {
         this.appConfig = appConfig;
-    }
-
-    private S3Client client() {
         AppConfig.S3Config s3 = appConfig.getS3();
         AwsBasicCredentials credentials = AwsBasicCredentials.create(s3.getAccessKey(), s3.getSecretKey());
-        S3Configuration serviceConfig = S3Configuration.builder().chunkedEncodingEnabled(false).build();
-        return S3Client.builder()
+        S3Configuration serviceConfig = S3Configuration.builder()
+                .pathStyleAccessEnabled(true)
+                .chunkedEncodingEnabled(false)
+                .build();
+        this.s3AsyncClient = S3AsyncClient.builder()
                 .endpointOverride(URI.create(s3.getEndpoint()))
                 .credentialsProvider(StaticCredentialsProvider.create(credentials))
                 .region(Region.of(s3.getRegion()))
-                .forcePathStyle(true)
                 .serviceConfiguration(serviceConfig)
+                .build();
+        this.transferManager = S3TransferManager.builder()
+                .s3Client(s3AsyncClient)
                 .build();
     }
 
@@ -67,13 +74,18 @@ public class S3StorageService implements StoragePort {
 
     @Override
     public File download(String bucket, String key, File destination) {
-        try (S3Client s3 = client()) {
-            GetObjectRequest getRequest = GetObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(key)
+        try {
+            Path path = destination.toPath();
+            Path parent = path.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+
+            DownloadFileRequest request = DownloadFileRequest.builder()
+                    .getObjectRequest(GetObjectRequest.builder().bucket(bucket).key(key).build())
+                    .destination(path)
                     .build();
-            byte[] bytes = s3.getObject(getRequest, ResponseTransformer.toBytes()).asByteArray();
-            Files.write(destination.toPath(), bytes);
+            transferManager.downloadFile(request).completionFuture().join();
             return destination;
         } catch (Exception e) {
             log.error("Error al descargar {} desde bucket {}: {}", key, bucket, e.getMessage(), e);
@@ -81,15 +93,15 @@ public class S3StorageService implements StoragePort {
         }
     }
 
+
     @Override
     public void upload(String bucket, String key, byte[] data) {
-        try (S3Client s3 = client()) {
-            ensureFolderStructure(s3, bucket, key);
-            PutObjectRequest putRequest = PutObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(key)
+        try {
+            UploadRequest upload = UploadRequest.builder()
+                    .putObjectRequest(PutObjectRequest.builder().bucket(bucket).key(key).build())
+                    .requestBody(AsyncRequestBody.fromBytes(data))
                     .build();
-            s3.putObject(putRequest, RequestBody.fromBytes(data));
+            transferManager.upload(upload).completionFuture().join();
             log.info("Archivo subido a bucket={} key={}", bucket, key);
         } catch (Exception e) {
             log.error("Error subiendo {} a bucket {}: {}", key, bucket, e.getMessage(), e);
@@ -99,8 +111,7 @@ public class S3StorageService implements StoragePort {
 
     @Override
     public String presign(String bucket, String key, int expirationHours) {
-        try (S3Client s3 = client(); S3Presigner presigner = presigner()) {
-            s3.headObject(HeadObjectRequest.builder().bucket(bucket).key(key).build());
+        try (S3Presigner presigner = presigner()) {
             Duration expiry = Duration.ofHours(expirationHours <= 0 ? 1 : expirationHours);
             GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
                     .signatureDuration(expiry)
@@ -123,21 +134,15 @@ public class S3StorageService implements StoragePort {
         }
     }
 
-    private void ensureFolderStructure(S3Client s3Client, String bucketName, String s3Key) {
+    @PreDestroy
+    public void close() {
         try {
-            String directory = s3Key.contains("/") ? s3Key.substring(0, s3Key.lastIndexOf("/")) : "";
-            if (!directory.isEmpty()) {
-                String folderKey = directory + "/";
-                try {
-                    s3Client.headObject(HeadObjectRequest.builder().bucket(bucketName).key(folderKey).build());
-                } catch (Exception e) {
-                    s3Client.putObject(
-                            PutObjectRequest.builder().bucket(bucketName).key(folderKey).build(),
-                            RequestBody.fromString(""));
-                }
-            }
-        } catch (Exception e) {
-            log.warn("No se pudo asegurar la carpeta en S3 para {}: {}", s3Key, e.getMessage());
+            transferManager.close();
+        } catch (Exception ignored) {
+        }
+        try {
+            s3AsyncClient.close();
+        } catch (Exception ignored) {
         }
     }
 }
