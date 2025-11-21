@@ -79,8 +79,6 @@ deploy:
     - envsubst < docker/deploy.sh > deploy.sh
     - envsubst < docker/docker-compose.yml > docker-compose.yml
     - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts deploy.sh docker-compose.yml deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/
-    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts src/main/resources/model.conf deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/config/
-    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts src/main/resources/policy.csv deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/config/
     - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts application.yml deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/config/
 
     - |

@@ -8,16 +8,9 @@ RUN ./mvnw clean package -DskipTests
 
 
 FROM docker.io/eclipse-temurin:21-jre
-WORKDIR /app
-# Copiar certificado
-ADD docker/minedu.crt /tmp/minedu.crt
 
-# Importarlo al keystore global del JDK
-RUN keytool -importcert -trustcacerts -noprompt \
-  -alias minedu \
-  -file /tmp/minedu.crt \
-  -cacerts \
-  -storepass changeit
+WORKDIR /app
+
 COPY --from=build /app/target/firma-java-0.0.1-SNAPSHOT.jar app.jar
 
 ADD https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/latest/download/opentelemetry-javaagent.jar opentelemetry-javaagent.jar
