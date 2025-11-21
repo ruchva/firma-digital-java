@@ -8,4 +8,4 @@ services:
     volumes:
       - ./config:/app/config:ro 
     environment:
-      - JAVA_TOOL_OPTIONS=-Dloader.path=/app/config
+      - SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:/config/
