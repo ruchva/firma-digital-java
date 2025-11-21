@@ -42,18 +42,6 @@ import com.minedu.planificacion.firma.infrastructure.config.AppConfig;
 public class FirmaServiceImpl implements FirmaService {
 
     private static final Logger log = LoggerFactory.getLogger(FirmaServiceImpl.class);
-    public FirmaServiceImpl(StoragePort storage, SoftokenService softokenService, SignerPort signer,
-            JobQueuePort jobQueue, AppConfig appConfig, ObjectMapper objectMapper,
-            @Qualifier("firmaLoteExecutor") java.util.concurrent.Executor firmaExecutor) {
-        this.storage = storage;
-        this.softokenService = softokenService;
-        this.signer = signer;
-        this.jobQueue = jobQueue;
-        this.appConfig = appConfig;
-        this.objectMapper = objectMapper;
-        this.firmaExecutor = firmaExecutor;
-    }
-
     private final java.util.concurrent.Executor firmaExecutor;
     private final StoragePort storage;
     private final SoftokenService softokenService;
@@ -68,6 +56,18 @@ public class FirmaServiceImpl implements FirmaService {
 
     @Value("${app.s3.bucket-name:diplomas}")
     private String defaultBucket;
+
+    public FirmaServiceImpl(StoragePort storage, SoftokenService softokenService, SignerPort signer,
+            JobQueuePort jobQueue, AppConfig appConfig, ObjectMapper objectMapper,
+            @Qualifier("firmaLoteExecutor") java.util.concurrent.Executor firmaExecutor) {
+        this.storage = storage;
+        this.softokenService = softokenService;
+        this.signer = signer;
+        this.jobQueue = jobQueue;
+        this.appConfig = appConfig;
+        this.objectMapper = objectMapper;
+        this.firmaExecutor = firmaExecutor;
+    }
 
     @Override
     public ResultadoFirmaDto firmarSync(SolicitudFirmaRequest request) {
