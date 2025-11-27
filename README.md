@@ -243,7 +243,37 @@ sequenceDiagram
 
 ## 5. Vista de Despliegue
 
-### Pipeline CI/CD GitLab
+### 5.1 Diagrama de Infraestructura Física
+
+```mermaid
+flowchart TB
+    subgraph .
+        subgraph APP_SERVER["Servicio de Aplicacion"]
+            subgraph CONTS["Contenedores en ejecución"]
+                WRAPPER[firma-digital-wrapper-java<br/>Puerto: 7171<br/>Java 21 + OpenTelemetry]
+                MINIO[S3<br/>Puerto: 9000<br/>Buckets: diplomas, tokens]
+                REDIS[Redis<br/>Puerto: 6379<br/>Colas internas]
+            end
+        end
+
+        subgraph BACK_SERVER["Servicio Backend :3000"]
+            BACKEND[Backend Core API<br/>Recepción de callbacks de firma]
+        end
+
+        subgraph SIG_NOZ["SigNoz"]
+            OTEL[OpenTelemetry Collector<br/>Puerto: 4317<br/>Protocolo gRPC OTLP]
+        end
+
+    end
+
+    WRAPPER -->|Download / Upload PDFs| MINIO
+    WRAPPER -->|Publicación de jobs<br/>en cola interna| REDIS
+    WRAPPER -->|POST callbacks<br/>resultado de firma| BACKEND
+    WRAPPER -->|Traces / Métricas / Logs| OTEL
+
+```
+
+### 5.2 Pipeline CI/CD GitLab
 
 ```mermaid
 flowchart TD
