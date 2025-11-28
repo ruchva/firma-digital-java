@@ -174,6 +174,7 @@ public class FirmaServiceImpl implements FirmaService {
                 .diplomaGenerado(item.getDiplomaGenerado())
                 .diplomaFirmado(destino)
                 .idLote(item.getIdLote())
+                .codigoRude(item.getCodigoRude())
                 .build());
     }
 
