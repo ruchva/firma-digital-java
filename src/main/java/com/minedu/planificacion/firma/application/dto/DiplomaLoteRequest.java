@@ -11,4 +11,6 @@ public class DiplomaLoteRequest {
 
     @NotNull(message = "idLote es obligatorio")
     private Long idLote;
+
+    private String codigoRude;
 }

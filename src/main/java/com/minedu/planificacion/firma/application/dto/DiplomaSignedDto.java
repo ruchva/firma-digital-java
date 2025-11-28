@@ -13,4 +13,5 @@ public class DiplomaSignedDto {
     private String diplomaGenerado;
     private String diplomaFirmado;
     private Long idLote;
+    private String codigoRude;
 }
