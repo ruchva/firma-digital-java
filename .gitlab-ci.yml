@@ -35,7 +35,7 @@ build:
       fi
       echo "Compilando con Maven y Java 21"
       mvn -v
-      mvnw -q install:install-file \
+      mvn -q install:install-file \
       -Dfile=libs/jacobitus-libreria-1.2.1.jar \
       -DgroupId=bo.firmadigital.jacobitus \
       -DartifactId=jacobitus-libreria \
