@@ -96,9 +96,16 @@ deploy:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: never
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_PIPELINE_SOURCE == "staging"'
+
+    - if: '$CI_COMMIT_BRANCH == "staging"'
+      when: on_success
+
     - if: '$CI_COMMIT_BRANCH == "develop"'
       when: on_success
+
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: on_success
+
+    - when: never
   tags:
     - docker
