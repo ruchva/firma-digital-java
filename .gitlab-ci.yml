@@ -10,7 +10,7 @@ variables:
   IMAGE_TAG: "$CI_COMMIT_REF_NAME"
   CONTAINER_NAME: "firma-digital-wrapper-java"
   HOST_PORT: "7171"
-  CONTAINER_PORT: "5000"
+  CONTAINER_PORT: "7171"
   GIT_DEPTH: "0"
   DOCKER_TLS_CERTDIR: ""
   SSH_IP: "$SSH_IP"
