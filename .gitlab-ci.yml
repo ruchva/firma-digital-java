@@ -57,7 +57,7 @@ docker-build:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: never
-    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_TAG == null'
+    - if: "$CI_COMMIT_BRANCH && $CI_COMMIT_TAG == null"
       when: on_success
     - when: manual
   tags:
@@ -73,16 +73,33 @@ deploy:
     - apk add --no-cache openssh gettext
     - echo "$SSH_PRIVATE_KEY" > /tmp/id_rsa
     - chmod 600 /tmp/id_rsa
-    - ssh-keyscan -H $SSH_IP_DEVELOP >> /tmp/known_hosts
+
+    # detecta IP local o IP externa
+    - |
+      echo "Detectando IP externa: $SSH_IP_DEVELOP"
+      if ssh-keyscan -H $SSH_IP_DEVELOP >> /tmp/known_hosts; then
+        export TARGET_IP="$SSH_IP_DEVELOP"
+        echo "Conectado a IP externa: $SSH_IP_DEVELOP"
+      else
+        echo "Fallo conexión IP externa, detectando IP interna bridge de Docker"
+        TARGET_IP=$(ip route show | grep default | awk '{print $3}')
+        ssh-keyscan -H $TARGET_IP >> /tmp/known_hosts
+        echo "Usando IP interna: $TARGET_IP"
+      fi
   script:
     - cat $ENV > application.yml
     - envsubst < docker/deploy.sh > deploy.sh
     - envsubst < docker/docker-compose.yml > docker-compose.yml
-    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts deploy.sh docker-compose.yml deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/
-    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts application.yml deployer@$SSH_IP_DEVELOP:firma-digital-wrapper-java/config/
+
+    # Asegurar que el directorio config existe antes de copiar (evita error de SCP)
+    - ssh -i /tmp/id_rsa -o UserKnownHostsFile=/tmp/known_hosts deployer@$TARGET_IP "mkdir -p firma-digital-wrapper-java/config"
+
+    # Usamos $TARGET_IP para los envíos
+    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts deploy.sh docker-compose.yml deployer@$TARGET_IP:firma-digital-wrapper-java/
+    - scp -i /tmp/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/known_hosts application.yml deployer@$TARGET_IP:firma-digital-wrapper-java/config/
 
     - |
-      ssh -i /tmp/id_rsa -o UserKnownHostsFile=/tmp/known_hosts deployer@$SSH_IP_DEVELOP << 'EOF'
+      ssh -i /tmp/id_rsa -o UserKnownHostsFile=/tmp/known_hosts deployer@$TARGET_IP << 'EOF'
        cd firma-digital-wrapper-java
        chmod +x deploy.sh
       ./deploy.sh
@@ -96,9 +113,16 @@ deploy:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: never
-    - if: '$CI_COMMIT_BRANCH == "main"'
+
     - if: '$CI_PIPELINE_SOURCE == "staging"'
+      when: on_success
+
     - if: '$CI_COMMIT_BRANCH == "develop"'
       when: on_success
+
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: on_success
+
+    - when: never
   tags:
     - docker
