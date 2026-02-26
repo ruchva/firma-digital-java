@@ -1,8 +1,5 @@
 package com.minedu.planificacion.firma.presentation.advice;
 
-import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
