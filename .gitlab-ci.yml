@@ -9,8 +9,8 @@ variables:
   IMAGE_NAME: "$IMAGE_BASE:$CI_COMMIT_REF_NAME"
   IMAGE_TAG: "$CI_COMMIT_REF_NAME"
   CONTAINER_NAME: "firma-digital-wrapper-java"
-  HOST_PORT: "3000"
-  CONTAINER_PORT: "5000"
+  HOST_PORT: "7171"
+  CONTAINER_PORT: "7171"
   GIT_DEPTH: "0"
   DOCKER_TLS_CERTDIR: ""
   SSH_IP: "$SSH_IP"
@@ -35,6 +35,13 @@ build:
       fi
       echo "Compilando con Maven y Java 21"
       mvn -v
+      mvn -q install:install-file \
+      -Dfile=libs/jacobitus-libreria-1.2.1.jar \
+      -DgroupId=bo.firmadigital.jacobitus \
+      -DartifactId=jacobitus-libreria \
+      -Dversion=1.2.1 \
+      -Dpackaging=jar
+
       mvn clean package -DskipTests
   artifacts:
     paths:

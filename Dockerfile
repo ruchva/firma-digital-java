@@ -29,7 +29,7 @@ ENV \
   OTEL_SERVICE_NAME=firma-digital-wrapper-java \
   OTEL_RESOURCE_ATTRIBUTES=service.name=firma-digital-wrapper-java,service.namespace=diploma-system,env=production \
   OTEL_EXPORTER_OTLP_PROTOCOL=grpc \
-  OTEL_EXPORTER_OTLP_ENDPOINT=http://10.8.0.4:4317 \
+  OTEL_EXPORTER_OTLP_ENDPOINT=http://100.0.102.147:4317 \
   OTEL_LOGS_EXPORTER=otlp \
   OTEL_METRICS_EXPORTER=otlp \
   OTEL_TRACES_EXPORTER=otlp
